@@ -110,17 +110,6 @@ header{border-bottom:2px solid var(--ink);padding:18px 0;display:flex;align-item
 </head>
 <body>
 
-<!-- Password lock screen -->
-<div class="lock-screen" id="lockScreen">
-  <div class="lock-card">
-    <div class="lock-logo">Lingua<em>Live</em></div>
-    <div class="lock-sub">Host Dashboard — authorised access only</div>
-    <input class="lock-input" id="pwInput" type="password" placeholder="Enter password" onkeydown="if(event.key==='Enter')checkPw()">
-    <button class="lock-btn" onclick="checkPw()">Enter Dashboard</button>
-    <div class="lock-err" id="pwErr"></div>
-  </div>
-</div>
-
 <!-- Loading overlay -->
 <div class="loading-overlay hide" id="loadingOverlay">
   <div class="spinner"></div>
@@ -253,7 +242,7 @@ let scribePrevPartial='';
 let scribeEmittedWords=0;
 let ably=null,bch=null,pch=null,hist=[],spkIdx=0,lastSpk=Date.now();
 let lc={};Object.keys(LANGS).forEach(l=>lc[l]=0);
-let cfg={ablyKey:'',elevenKey:'',hostPassword:''};
+let cfg={ablyKey:''};
 let translationQueue=[];
 let translationBusy=false;
 let translationSeq=0;
@@ -582,49 +571,59 @@ function buildLangRows(){
 
 window.onload=async()=>{
   buildLangRows();
+
   const v=g('viz');
-  for(let i=0;i<60;i++){const b=document.createElement('div');b.className='vb';b.id='vb'+i;v.appendChild(b);}
-  // Load config first to get password
+
+  for(let i=0;i<60;i++){
+    const b=document.createElement('div');
+    b.className='vb';
+    b.id='vb'+i;
+    v.appendChild(b);
+  }
+
   g('loadingOverlay').classList.remove('hide');
+  g('mainWrap').style.display='block';
+
   try{
-    const r=await fetch('/.netlify/functions/config');
-    if(!r.ok)throw new Error('Config failed');
+    const r=await fetch(
+      '/.netlify/functions/config',
+      {cache:'no-store'}
+    );
+
+    if(!r.ok){
+      throw new Error('Config failed');
+    }
+
     cfg=await r.json();
-  }catch(e){console.error(e);}
-  g('loadingOverlay').classList.add('hide');
-  // Show password screen
-  g('lockScreen').classList.remove('hide');
-  setTimeout(()=>g('pwInput').focus(),100);
+
+    if(!cfg.ablyKey){
+      throw new Error('Ably key not configured');
+    }
+
+    await loadConfig();
+
+  }catch(e){
+    console.error(e);
+
+    g('bcastStatus').textContent=
+      'Configuration failed — refresh to retry';
+
+    g('bcastBtn').disabled=true;
+
+  }finally{
+    g('loadingOverlay').classList.add('hide');
+  }
 };
 
-async function checkPw(){
-  const entered=g('pwInput').value;
-  if(!cfg.hostPassword){
-    // No password set — warn and allow through
-    g('pwErr').textContent='No HOST_PASSWORD set in Netlify env vars.';
-    return;
-  }
-  if(entered===cfg.hostPassword){
-    g('lockScreen').classList.add('hide');
-    g('mainWrap').style.display='block';
-    await loadConfig();
-  } else {
-    g('pwErr').textContent='Incorrect password. Please try again.';
-    g('pwInput').value='';
-    g('pwInput').focus();
-  }
-}
-
 async function loadConfig(){
-  try{
-    g('dotTranslate').className='sdot ok';
-    g('dotEleven').className=cfg.elevenKey?'sdot ok':'sdot err';
-    g('dotAbly').className=cfg.ablyKey?'sdot ok':'sdot err';
-    g('bcastBtn').disabled=false;
-    g('bcastStatus').textContent='All systems ready — click Start Broadcast';
-  }catch(e){
-    g('bcastStatus').textContent='Config error — check Netlify environment variables';
-  }
+  g('dotTranslate').className='sdot';
+  g('dotEleven').className='sdot';
+  g('dotAbly').className='sdot ok';
+
+  g('bcastBtn').disabled=false;
+
+  g('bcastStatus').textContent=
+    'Configuration loaded — click Start Broadcast';
 }
 
 async function toggleBroadcast(){live?stop():await go();}
